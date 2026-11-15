@@ -34,3 +34,12 @@ includes = ["gmn/", "apps/", "config/", "data/", "network/", "tests/"]
 [build-system]
 requires      = ["pdm-backend"]
 build-backend = "pdm.backend"
+[tool.pytest.ini_options]
+# TEMPORARY : dash's pytest plugin ( installed in the shared venv for
+# another application, not a GMN dependency ) uses the old-style
+# @pytest.mark.tryfirst hook. Remove this filter once dash adopts
+# @pytest.hookimpl( tryfirst = True ).
+testpaths      = ["tests"]
+filterwarnings = [
+  "ignore:The hookimpl pytest_addhooks:pytest.PytestRemovedIn10Warning",
+]

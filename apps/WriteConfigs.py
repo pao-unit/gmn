@@ -19,7 +19,7 @@ def main():
        3) In each E*/ create [args.tau] .cfg files as: *EX_tauY_TpZ.cfg
           where E(X), tau(Y), Tp(Z) are from the [args.E], [args.tau], args.Tp
           if args.outPath is not empty:
-            'dataOutCSV', 'plotFile' are set from the E(X), tau(Y), Tp(Z)
+            'dataOutFile', 'plotFile' are set from the E(X), tau(Y), Tp(Z)
     '''
 
     args = ParseCmdLine()
@@ -29,8 +29,8 @@ def main():
     # Replace default config with parameters
     config['GMN']['predictionStart']  = args.predStart
     config['GMN']['predictionLength'] = args.predLength
-    config['GMN']['outPath']          = args.outPath
-    config['GMN']['plotColumns']      = args.plotColumns
+    config['I/O']['outPath']          = args.outPath
+    config['I/O']['plotColumns']      = args.plotColumns
 
     config['Network']['targetNode'] = args.targetNode
     config['Network']['file']       = args.networkFile
@@ -73,11 +73,11 @@ def main():
             configFile = baseStr + '.cfg'
 
             if len( args.outPath ) :
-                config['GMN']['dataOutCSV'] = baseStr + '.csv'
-                config['GMN']['plotFile']   = baseStr + '.png'
+                config['I/O']['dataOutFile'] = baseStr + '.csv'
+                config['I/O']['plotFile']    = baseStr + '.png'
             else :
-                config['GMN']['dataOutCSV'] = ''
-                config['GMN']['plotFile']   = ''
+                config['I/O']['dataOutFile'] = ''
+                config['I/O']['plotFile']    = ''
 
             configDir = './E' + str( E )
 
@@ -105,12 +105,14 @@ def DefaultConfig():
     config['GMN']['mode']             = 'Generate'
     config['GMN']['predictionStart']  = '700'
     config['GMN']['predictionLength'] = '300'
-    config['GMN']['outPath']          = '.'
-    config['GMN']['dataOutCSV']       = 'ABCD_E3_tau-1_Tp1.csv'
-    config['GMN']['showPlot']         = 'False'
-    config['GMN']['plotType']         = 'state'
-    config['GMN']['plotColumns']      = 'Out A B C D'
-    config['GMN']['plotFile']         = 'ABCD_E3_tau-1_Tp1.png'
+
+    config['I/O'] = {}
+    config['I/O']['outPath']          = '.'
+    config['I/O']['dataOutFile']      = 'ABCD_E3_tau-1_Tp1.csv'
+    config['I/O']['showPlot']         = 'False'
+    config['I/O']['plotType']         = 'state'
+    config['I/O']['plotColumns']      = 'Out A B C D'
+    config['I/O']['plotFile']         = 'ABCD_E3_tau-1_Tp1.png'
 
     config['Network'] = {}
     config['Network']['name']       = ''

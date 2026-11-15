@@ -10,7 +10,7 @@ from numpy  import full, nan
 from .Network      import Network
 from .Auxiliary    import TimeExtension
 from .CLI_Parser   import ParseCmdLine
-from .ConfigParser import ReadConfig
+from .ConfigParser import ReadConfig, ApplyArgs
 from .Schedule     import ( PoolWidth, ChunkCount, ChunkNodes,
                             MakeWorkerPool, RunStep )
 
@@ -27,9 +27,7 @@ class GMN:
     def __init__( self,
                   args        = None,  parameters = None,
                   configFile  = None,  configDir  = None,
-                  outputFile  = None,  cores      = 4,
-                  backend     = None,  chunks     = None,
-                  kdWorkers   = None,  kernel     = None,
+                  outputFile  = None,
                   plot        = False, plotType   = 'state',
                   plotColumns = [],    plotFile   = None,
                   figureSize  = [8,8], verbose    = False, debug = False ):
@@ -40,14 +38,20 @@ class GMN:
         args from .CLI_Parser.ParseCmdLine and parameters from
         from .ConfigParser.ReadConfig.
 
+        Constructor arguments and args are "external" : I/O, plotting,
+        verbosity and where the config file is. Everything that defines
+        or tunes the run ( backend, kernel, cores, chunks, kdWorkers,
+        maxNodes ... ) is "internal" and lives in Parameters. In an
+        interpreter session set them on a Parameters object :
+            P = Parameters(); P.cores = 8; GMN( parameters = P )
+
         If args is None GMN.__init__ arguments partially populate args.
         If parameters is None the Parameters object is read from the
-        config file named by args.configFile via ReadConfig() : command
-        line values are not merged into it, they remain on args.
+        config file named by args.configFile via ReadConfig(). A config
+        file is not required when parameters is given.
 
-        backend and kernel are resolved here since a config file can set
-        either : an explicit CLI or constructor value wins, else the
-        config file value, else the Parameters default.
+        Precedence : Parameters default < config file < args. See
+        ConfigParser.ApplyArgs().
         '''
 
         if args is None:
@@ -56,11 +60,6 @@ class GMN:
             args.configFile  = configFile
             args.configDir   = configDir
             args.outputFile  = outputFile
-            args.cores       = cores
-            args.backend     = backend
-            args.chunks      = chunks
-            args.kdWorkers   = kdWorkers
-            args.kernel      = kernel
             args.Plot        = plot
             args.plotType    = plotType
             args.plotColumns = plotColumns
@@ -69,11 +68,22 @@ class GMN:
             args.verbose     = verbose
             args.DEBUG       = debug
 
-        if args.configDir is None and args.configFile is None:
-            raise RuntimeError( 'GMN(): configFile is required.' )
-
+        # A config file is required only when no Parameters were given :
+        # a Parameters object ( RunNoConfig, interpreter ) stands alone
         if parameters is None:
+            if args.configDir is None and args.configFile is None:
+                raise RuntimeError( 'GMN(): configFile or parameters '
+                                    'is required.' )
+
             parameters = ReadConfig( args )
+
+        # Explicit CLI values win over the config file : the one merge
+        # point for every entry path
+        ApplyArgs( args, parameters )
+
+        if parameters.backend.lower() not in ( 'serial', 'parallel' ) :
+            raise ValueError( 'GMN(): invalid backend : ' +
+                              str( parameters.backend ) )
 
         self.args        = args        # command line args
         self.Parameters  = parameters  # args.configFile Parameters
@@ -85,50 +95,15 @@ class GMN:
             import faulthandler
             faulthandler.enable()
 
-        # Resolve backend and kernel BEFORE the KDTree.query budget below,
-        # which derives from backend. None means neither the CLI flag nor
-        # the constructor kwarg specified one : take the config file value
-        # ( itself the Parameters default when the key is absent ). An
-        # explicit value wins and is written back to Parameters so args
-        # and Parameters cannot disagree.
-        if args.backend is None :
-            args.backend = parameters.backend
-
-        else :
-            parameters.backend = args.backend
-
-        # Kernel is ON by default. --noKernel reverts ALL nodes to the
-        # pyEDM node functions.
-        if args.kernel is None :
-            args.kernel = parameters.kernel
-
-        else :
-            parameters.kernel = args.kernel
-
-        # Resolve the KDTree.query thread budget BEFORE Network builds nodes
-        # ( each Node reads args.kdWorkers at construction ). An explicit
-        # --kdworkers override wins; otherwise derive from backend so outer
-        # and inner parallelism never oversubscribe:
-        #   serial   -> -1 : query uses all cores, node loop is serial
-        #   parallel ->  1 : outer thread pool supplies concurrency
-        override = getattr( args, 'kdWorkers', None )
-
-        if override is not None :
-            args.kdWorkers = override
-
-        elif args.backend.lower() == 'serial' :
-            args.kdWorkers = -1
-
-        else :
-            args.kdWorkers = 1
-
         # Instantiate Network : Read DiGraph and instantiate nodes
         self.Network = Network( args, parameters )
 
         # Kernel setup : freeze each eligible node's float32 library once
         # ( before the time loop ). Ineligible nodes keep KernelLib None
-        # and fall back to pyEDM. No-op unless args.kernel is set.
-        if args.kernel :
+        # and fall back to pyEDM. No-op unless Parameters.kernel is set.
+        # Kernel is ON by default. --noKernel reverts ALL nodes to the
+        # pyEDM node functions.
+        if parameters.kernel :
             nKernel = 0
             for nodeName in self.Network.TopologicalSorted :
                 node = self.Network.Graph.nodes[ nodeName ]['Node']
@@ -168,18 +143,19 @@ class GMN:
 
         # Partition the node set once : reused every timestep. --chunks
         # overrides the fixed ( 4 x cores ) default via ChunkCount().
-        chunkCount = ChunkCount( len( nodeList ), self.args.cores,
-                                 self.args.chunks )
+        chunkCount = ChunkCount( len( nodeList ), self.Parameters.cores,
+                                 self.Parameters.chunks )
         chunks     = ChunkNodes( nodeList, chunkCount )
 
         # Select backend : serial (default) ; parallel is opt-in and not
         # beneficial for the kernel at typical per-node costs.
         # PoolWidth() -> 1 (single-node networks) yields a None pool, i.e.
         # the serial fallback, from MakeWorkerPool().
-        if self.args.backend.lower() == 'serial' :
+        if self.Parameters.backend.lower() == 'serial' :
             pool = None
         else :
-            poolWidth = PoolWidth( len( nodeList ), self.args.cores )
+            poolWidth = PoolWidth( len( nodeList ),
+                                   self.Parameters.cores )
             pool      = MakeWorkerPool( poolWidth )
 
         # Persistent pool lives for the whole run. try / finally guarantees
@@ -227,7 +203,7 @@ class GMN:
         self.DataOut[ Network.timeColumnName ] = newTime
 
         # Reset DataFrame row labels to default 0-offset integers
-        self.DataOut.reset_index( drop = True, inplace = True )
+        self.DataOut = self.DataOut.reset_index( drop = True )
 
         if self.args.verbose or self.args.DEBUG :
             end = datetime.now()
@@ -266,7 +242,7 @@ class GMN:
                 self.DataOut[ Network.timeColumnName ] = node.Forecast()[0]
 
         # Reset DataFrame row labels to default 0-offset integers
-        self.DataOut.reset_index( drop = True, inplace = True )
+        self.DataOut = self.DataOut.reset_index( drop = True )
 
         if self.args.verbose or self.args.DEBUG :
             end = datetime.now()

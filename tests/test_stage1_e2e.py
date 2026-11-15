@@ -20,12 +20,14 @@ def RunBackend( args, parameters, backend, chunks = None ):
     '''Instantiate a fresh GMN and return its generated DataOut.'''
 
     a         = deepcopy( args )
-    a.backend = backend
-    a.chunks  = chunks
     a.Plot    = False        # suppress plotting during comparison
     a.StatePlot = False
 
-    G = gmn.GMN( a, deepcopy( parameters ) )
+    P         = deepcopy( parameters )
+    P.backend = backend      # internal knobs live in Parameters
+    P.chunks  = chunks
+
+    G = gmn.GMN( a, P )
     G.Generate()
 
     return G.DataOut
@@ -61,7 +63,7 @@ def main():
     ok &= Compare( 'parallel(default) vs serial', serial, par )
 
     # And with a couple of explicit chunk counts.
-    for cc in [ 1, 3 * max(1, args.cores) ]:
+    for cc in [ 1, 3 * max(1, args.cores or parameters.cores) ]:
         parN = RunBackend( args, parameters, 'parallel', chunks = cc )
         ok  &= Compare( f'parallel(chunks={cc}) vs serial', serial, parN )
 

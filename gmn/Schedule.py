@@ -27,7 +27,7 @@ def PoolWidth( nodeCount, cores ):
 
     Arguments:
         nodeCount : int >= 1. Number of nodes dispatched per timestep.
-        cores     : int >= 1. Compute-thread budget (args.cores).
+        cores     : int >= 1. Compute-thread budget (Parameters.cores).
 
     Returns:
         int in [1, cores]. min( cores, nodeCount ), floored at 1. A
@@ -51,7 +51,7 @@ def ChunkCount( nodeCount, cores, override = None ):
 
     Arguments:
         nodeCount : int >= 1. Number of nodes to partition.
-        cores     : int >= 1. Compute-thread budget (args.cores).
+        cores     : int >= 1. Compute-thread budget (Parameters.cores).
         override  : int or None. Explicit count from --chunks; if given
                     ( > 0 ) it replaces the computed value.
 

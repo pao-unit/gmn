@@ -67,11 +67,10 @@ class Node:
         self.FunctionType = None  # Enumeration
         self.data         = None  # input data (copy or read) + generated
         self.libEnd_i     = None  # EDM library end: Constant @ predictionStart
-        # KDTree.query thread budget for pyEDM Simplex, set from backend:
-        #   serial   -> -1 (query uses all cores; node loop is serial)
-        #   parallel ->  1 (outer thread pool provides concurrency)
-        # Default -1 preserves stock pyEDM behavior if unset.
-        self.kdWorkers    = getattr( args, 'kdWorkers', -1 )
+        # KDTree.query thread budget for pyEDM Simplex : Network level
+        # Parameters.kdWorkers, else derived from backend (see
+        # Parameters.KdWorkers) so node loop and query never oversubscribe
+        self.kdWorkers    = self.Network.Parameters.KdWorkers()
         self.KernelLib    = None  # float32 kernel library; set by KernelSetup
 
         if args.DEBUG :
@@ -199,7 +198,7 @@ class Node:
     def KernelSetup( self ):
         '''Build the float32 kernel library for an eligible node.
 
-        Called once before the time loop when args.kernel is set. Only
+        Called once before the time loop when Parameters.kernel is set. Only
         default-path Simplex nodes ( no user lib / pred, exclusionRadius
         0, empty validLib ) are eligible ; anything else leaves
         self.KernelLib None so Generate() falls back to pyEDM. Sets:

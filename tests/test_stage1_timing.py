@@ -28,15 +28,17 @@ def RunOnce( args, parameters, backend, cores, chunks = None ):
     '''Run one Generate() and return ( DataOut, wallSeconds ).'''
 
     a           = deepcopy( args )
-    a.backend   = backend
-    a.cores     = cores
-    a.chunks    = chunks
     a.Plot      = False        # suppress plotting during timing
     a.StatePlot = False
     a.verbose   = False
     a.DEBUG     = False
 
-    G = gmn.GMN( a, deepcopy( parameters ) )
+    P           = deepcopy( parameters )
+    P.backend   = backend      # internal knobs live in Parameters
+    P.cores     = cores
+    P.chunks    = chunks
+
+    G = gmn.GMN( a, P )
 
     # Wall clock around the generative loop only ( construction excluded ).
     start = time.perf_counter()
@@ -89,7 +91,7 @@ def main():
 
     args       = ParseCmdLine()
     parameters = ReadConfig( args )
-    maxCores   = max( 1, args.cores )
+    maxCores   = max( 1, args.cores or parameters.cores )
 
     steps = parameters.predictionLength
     print( f'# nodes are read from the network; horizon = {steps} steps' )

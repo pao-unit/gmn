@@ -32,8 +32,8 @@ def test_pyedm_reference_generate( in_config_dir ):
     args            = gmn.CLI_Parser.ParseCmdLine( [] )
     args.configFile = 'default-noPlot.cfg'
     args.configDir  = None
-    args.kernel     = False
     parameters      = gmn.ConfigParser.ReadConfig( args )
+    parameters.kernel = False
     parameters.predictionLength = 100
 
     G = gmn.GMN( args, parameters )

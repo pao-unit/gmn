@@ -17,51 +17,80 @@ GetBool  = configparser.ConfigParser.getboolean
 # also the authority on which sections & keys are recognised. Adding a
 # parameter is one row here plus one default in Parameters.__init__.
 ConfigMap = (
-    ( 'GMN',     'mode',              'mode',              GetStr   ),
-    ( 'GMN',     'predictionStart',   'predictionStart',   GetInt   ),
-    ( 'GMN',     'predictionLength',  'predictionLength',  GetInt   ),
-    ( 'GMN',     'outPath',           'outPath',           GetStr   ),
-    ( 'GMN',     'dataOutFile',       'dataOutFile',       GetStr   ),
-    ( 'GMN',     'showPlot',          'showPlot',          GetBool  ),
-    ( 'GMN',     'plotType',          'plotType',          GetStr   ),
-    ( 'GMN',     'plotColumns',       'plotColumns',       GetStr   ),
-    ( 'GMN',     'plotFile',          'plotFile',          GetStr   ),
-    ( 'GMN',     'backend',           'backend',           GetStr   ),
-    ( 'GMN',     'kernel',            'kernel',            GetBool  ),
+    ( 'GMN',             'mode',             'mode',             GetStr   ),
+    ( 'GMN',             'predictionStart',  'predictionStart',  GetInt   ),
+    ( 'GMN',             'predictionLength', 'predictionLength', GetInt   ),
+    ( 'GMN',             'backend',          'backend',          GetStr   ),
+    ( 'GMN',             'kernel',           'kernel',           GetBool  ),
 
-    ( 'Network', 'name',              'networkName',       GetStr   ),
-    ( 'Network', 'targetNode',        'targetNode',        GetStr   ),
-    ( 'Network', 'file',              'networkFile',       GetStr   ),
-    ( 'Network', 'data',              'networkData',       GetStr   ),
+    ( 'I/O',             'outPath',          'outPath',          GetStr   ),
+    ( 'I/O',             'dataOutFile',      'dataOutFile',      GetStr   ),
+    ( 'I/O',             'showPlot',         'showPlot',         GetBool  ),
+    ( 'I/O',             'plotType',         'plotType',         GetStr   ),
+    ( 'I/O',             'plotColumns',      'plotColumns',      GetStr   ),
+    ( 'I/O',             'plotFile',         'plotFile',         GetStr   ),
 
-    ( 'Node',    'info',              'nodeInfo',          GetStr   ),
-    ( 'Node',    'function',          'function',          GetStr   ),
-    ( 'Node',    'data',              'nodeData',          GetStr   ),
-    ( 'Node',    'configPath',        'nodeConfigPath',    GetStr   ),
+    ( 'Multiprocessing','cores',            'cores',            GetInt   ),
+    ( 'Multiprocessing','chunks',           'chunks',           GetInt   ),
+    ( 'Multiprocessing','kdWorkers',        'kdWorkers',        GetInt   ),
 
-    ( 'EDM',     'lib',               'lib',               GetStr   ),
-    ( 'EDM',     'pred',              'pred',              GetStr   ),
-    ( 'EDM',     'E',                 'E',                 GetInt   ),
-    ( 'EDM',     'Tp',                'Tp',                GetInt   ),
-    ( 'EDM',     'knn',               'knn',               GetInt   ),
-    ( 'EDM',     'tau',               'tau',               GetInt   ),
-    ( 'EDM',     'theta',             'theta',             GetFloat ),
-    ( 'EDM',     'exclusionRadius',   'exclusionRadius',   GetInt   ),
-    ( 'EDM',     'columns',           'columns',           GetStr   ),
-    ( 'EDM',     'target',            'target',            GetStr   ),
-    ( 'EDM',     'solver',            'solver',            GetStr   ),
-    ( 'EDM',     'embedded',          'embedded',          GetBool  ),
-    ( 'EDM',     'validLib',          'validLib',          GetStr   ),
-    ( 'EDM',     'generateSteps',     'generateSteps',     GetInt   ),
-    ( 'EDM',     'libSizes',          'libSizes',          GetStr   ),
-    ( 'EDM',     'sample',            'sample',            GetInt   ),
-    ( 'EDM',     'random',            'random',            GetBool  ),
-    ( 'EDM',     'includeData',       'includeData',       GetBool  ),
-    ( 'EDM',     'seed',              'seed',              GetInt   ),
+    ( 'Network',         'name',             'networkName',      GetStr   ),
+    ( 'Network',         'targetNode',       'targetNode',       GetStr   ),
+    ( 'Network',         'file',             'networkFile',      GetStr   ),
+    ( 'Network',         'data',             'networkData',      GetStr   ),
+    ( 'Network',         'maxNodes',         'maxNodes',         GetInt   ),
 
-    ( 'Scale',   'factor',            'factor',            GetFloat ),
-    ( 'Scale',   'offset',            'offset',            GetFloat ),
+    ( 'Node',            'info',             'nodeInfo',         GetStr   ),
+    ( 'Node',            'function',         'function',         GetStr   ),
+    ( 'Node',            'data',             'nodeData',         GetStr   ),
+    ( 'Node',            'configPath',       'nodeConfigPath',   GetStr   ),
+
+    ( 'EDM',             'lib',              'lib',              GetStr   ),
+    ( 'EDM',             'pred',             'pred',             GetStr   ),
+    ( 'EDM',             'E',                'E',                GetInt   ),
+    ( 'EDM',             'Tp',               'Tp',               GetInt   ),
+    ( 'EDM',             'knn',              'knn',              GetInt   ),
+    ( 'EDM',             'tau',              'tau',              GetInt   ),
+    ( 'EDM',             'theta',            'theta',            GetFloat ),
+    ( 'EDM',             'exclusionRadius',  'exclusionRadius',  GetInt   ),
+    ( 'EDM',             'columns',          'columns',          GetStr   ),
+    ( 'EDM',             'target',           'target',           GetStr   ),
+    ( 'EDM',             'solver',           'solver',           GetStr   ),
+    ( 'EDM',             'embedded',         'embedded',         GetBool  ),
+    ( 'EDM',             'validLib',         'validLib',         GetStr   ),
+    ( 'EDM',             'generateSteps',    'generateSteps',    GetInt   ),
+    ( 'EDM',             'libSizes',         'libSizes',         GetStr   ),
+    ( 'EDM',             'sample',           'sample',           GetInt   ),
+    ( 'EDM',             'random',           'random',           GetBool  ),
+    ( 'EDM',             'includeData',      'includeData',      GetBool  ),
+    ( 'EDM',             'seed',             'seed',             GetInt   ),
+
+    ( 'Scale',           'factor',           'factor',           GetFloat ),
+    ( 'Scale',           'offset',           'offset',           GetFloat ),
 )
+
+# CLI args attributes that override Parameters when given ( not None ).
+# The argparse defaults for these are None precisely so that an absent
+# flag cannot clobber a config file value.
+ArgsOverrides = ( 'cores', 'backend', 'chunks', 'kdWorkers', 'kernel',
+                  'maxNodes' )
+
+#------------------------------------------------------------------------
+#------------------------------------------------------------------------
+def ApplyArgs( args, parameters ):
+    '''Overlay explicitly given args onto parameters.
+
+    The one merge point for Run.py, RunNoConfig.py and interpreter use :
+    precedence is Parameters default < config file < args. Only the
+    attributes named in ArgsOverrides are considered, and only when
+    not None.
+    '''
+
+    for name in ArgsOverrides :
+        value = getattr( args, name, None )
+
+        if value is not None :
+            setattr( parameters, name, value )
 
 #------------------------------------------------------------------------
 #------------------------------------------------------------------------

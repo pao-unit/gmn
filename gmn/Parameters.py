@@ -15,6 +15,11 @@ class Parameters:
     present in the file, so a partial config file is valid. Defaults
     are concrete values, not None, since consumers assume the type :
     Plot.plotColumns.split(), Node.target.isspace(), len(dataOutFile).
+    The exceptions are chunks, kdWorkers and maxNodes : None is a real
+    state there ( unset : derive or use the full network ).
+
+    The Multiprocessing and Network.maxNodes values are Network level :
+    Node copies of them are not consulted.
     '''
 
     def __init__( self ):
@@ -24,20 +29,28 @@ class Parameters:
         self.mode             = 'generate'
         self.predictionStart  = 0
         self.predictionLength = 10
+        self.backend          = 'serial'
+        self.kernel           = True
+
+        # I/O
         self.outPath          = './'
         self.dataOutFile      = ''
         self.showPlot         = False
         self.plotType         = 'state'
         self.plotColumns      = ''
         self.plotFile         = ''
-        self.backend          = 'serial'
-        self.kernel           = True
+
+        # Multiprocessing
+        self.cores            = 4
+        self.chunks           = None  # None : 4 x cores
+        self.kdWorkers        = None  # None : derived from backend
 
         # Network
         self.networkName      = ''
         self.targetNode       = ''
         self.networkFile      = ''
         self.networkData      = ''
+        self.maxNodes         = None  # None : full Network.Graph
 
         # Node
         self.nodeInfo         = ''
@@ -79,20 +92,28 @@ class Parameters:
         print( '\t', 'mode',             self.mode )
         print( '\t', 'predictionStart',  self.predictionStart  )
         print( '\t', 'predictionLength', self.predictionLength )
+        print( '\t', 'backend',          self.backend     )
+        print( '\t', 'kernel',           self.kernel      )
+
+        # I/O
         print( '\t', 'outPath',          self.outPath     )
         print( '\t', 'dataOutFile',      self.dataOutFile )
         print( '\t', 'showPlot',         self.showPlot    )
         print( '\t', 'plotType',         self.plotType    )
         print( '\t', 'plotColumns',      self.plotColumns )
         print( '\t', 'plotFile',         self.plotFile    )
-        print( '\t', 'backend',          self.backend     )
-        print( '\t', 'kernel',           self.kernel      )
+
+        # Multiprocessing
+        print( '\t', 'cores',            self.cores       )
+        print( '\t', 'chunks',           self.chunks      )
+        print( '\t', 'kdWorkers',        self.kdWorkers   )
 
         # Network
         print( '\t', 'networkName', self.networkName )
         print( '\t', 'targetNode',  self.targetNode  )
         print( '\t', 'networkFile', self.networkFile )
         print( '\t', 'networkData', self.networkData )
+        print( '\t', 'maxNodes',    self.maxNodes    )
 
         # Node
         print( '\t', 'nodeInfo',       self.nodeInfo )
@@ -123,3 +144,18 @@ class Parameters:
 
         print( '\t', 'factor',          self.factor )
         print( '\t', 'offset',          self.offset, flush = True )
+
+    #-----------------------------------------------------------
+    #-----------------------------------------------------------
+    def KdWorkers( self ):
+        '''KDTree.query thread budget : the explicit value, else derived
+           from backend so outer and inner parallelism never oversubscribe.
+             serial   -> -1 : query uses all cores, node loop is serial
+             parallel ->  1 : outer thread pool supplies concurrency
+        '''
+
+        if self.kdWorkers is not None :
+            return self.kdWorkers
+
+        # Derived, never stored : an unset kdWorkers stays unset
+        return -1 if self.backend.lower() == 'serial' else 1

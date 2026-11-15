@@ -40,6 +40,8 @@ predictionStart  = 700
 predictionLength = 300
 backend          = serial
 kernel           = True
+
+[I/O]
 outPath          = ../output
 dataOutFile      =
 showPlot         = True

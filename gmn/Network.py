@@ -3,11 +3,45 @@
 import pickle
 
 # Community modules
-from networkx import topological_sort
+from networkx import topological_sort, DiGraph
 
 # Local modules 
 from .Node      import Node
 from .Auxiliary import ReadDataFrame
+
+#---------------------------------------------------------------
+#---------------------------------------------------------------
+def SubsetGraph( graph, maxNodes, targetNode ):
+    '''First maxNodes nodes of graph in insertion order, plus targetNode
+       ( one extra node ) when it was not among them. Edges to dropped
+       nodes disappear, so surviving nodes lose those inputs.
+
+       Arguments:
+           graph      : networkx.DiGraph.
+           maxNodes   : int >= 1. Nodes to keep.
+           targetNode : str. Always kept; ignored if empty or not in graph.
+
+       Returns:
+           graph itself if maxNodes >= node count, else a new DiGraph.
+    '''
+
+    if maxNodes < 1 :
+        raise ValueError( 'SubsetGraph(): maxNodes must be >= 1' )
+
+    nodes = list( graph.nodes )
+
+    if maxNodes >= len( nodes ) :
+        return graph
+
+    keep = nodes[ : maxNodes ]
+
+    # target is always kept : the maxNodes + 1 case
+    if targetNode in graph and targetNode not in keep :
+        keep.append( targetNode )
+
+    # subgraph() is a view sharing node attribute dicts, and Network later
+    # stores ['Node'] on each graph node : copy() protects the full graph
+    return graph.subgraph( keep ).copy()
 
 #---------------------------------------------------------------
 #---------------------------------------------------------------
@@ -38,12 +72,23 @@ class Network:
         self.dataLib_i         = None # indices to subset data "library"
         self.timeColumnName    = None
 
-        # Read network graph : See CreateNetwork.py
+        # Read network graph : either networkx.DiGraph or dict
         graphFile = parameters.networkFile
         with open( graphFile, 'rb' ) as f :
-            NetworkGraphDict = pickle.load( f )
-            self.Graph       = NetworkGraphDict[ 'Graph' ]
-            self.NetworkMap  = NetworkGraphDict[ 'Map'   ] # Not used
+            GraphObject = pickle.load( f )
+
+            if isinstance( GraphObject, dict ) :
+                # dict from CreateNetwork.py
+                self.Graph      = GraphObject[ 'Graph' ]
+                self.NetworkMap = GraphObject[ 'Map'   ] # Not used
+
+            elif isinstance( GraphObject, DiGraph ) :
+                self.Graph = GraphObject # networkx.DiGraph
+
+            else :
+                errMsg = "Network.__init__(): graph object from " +\
+                         graphFile + " is not dict() or DiGraph."
+                raise ValueError( errMsg )
 
             if args.DEBUG :
                 print( '-> Network.__init__()', flush = True )
@@ -63,6 +108,15 @@ class Network:
                           node_size = 30, with_labels = True,
                           font_size = 14, font_weight = 'bold', alpha = 0.5 )
                     plt.show()
+
+        # maxNodes : replace the Graph with its first maxNodes nodes
+        if parameters.maxNodes is not None :
+            self.Graph = SubsetGraph( self.Graph, parameters.maxNodes,
+                                      parameters.targetNode )
+
+            if args.verbose :
+                print( f'Network: maxNodes {parameters.maxNodes} : '
+                       f'{len( self.Graph )} nodes', flush = True )
 
         # Sort for execution order : target node last
         # Note: topological_sort() returns a generator, store in list for reuse

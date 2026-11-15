@@ -10,23 +10,28 @@ class GMN:
     def __init__( self,
                   args        = None,  parameters = None,
                   configFile  = None,  configDir  = None,
-                  outputFile  = None,  cores      = 4,
-                  backend     = None,  chunks     = None,
-                  kdWorkers   = None,  kernel     = None,
+                  outputFile  = None,
                   plot        = False, plotType   = 'state',
                   plotColumns = [],    plotFile   = None,
                   figureSize  = [8,8], verbose    = False, debug = False ):
 ```
 
-Full configuration is performed by instantiating GMN with a config file: `gmn = GMN( configFile = 'myConfig.cfg' )`. It can also be configured passing in `args` from [gmn.CLI_Parser.ParseCmdLine()](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/gmn/CLI_Parser.py) and `parameters` from [gmn.ConfigParser.ReadConfig()](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/gmn/ConfigParser.py). This is done by the command-line-interface (CLI) program [Run.py](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/apps/Run.py). [RunNoConfig.py](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/apps/RunNoConfig.py) does neither: it has its own argument parser and populates a `Parameters` object directly from the command line, since its purpose is to run without a config file.
+Full configuration is performed by instantiating GMN with a config file: `gmn = GMN( configFile = 'myConfig.cfg' )`. It can also be configured passing in `args` from [gmn.CLI_Parser.ParseCmdLine()](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/gmn/CLI_Parser.py) and `parameters` from [gmn.ConfigParser.ReadConfig()](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/gmn/ConfigParser.py). This is done by the command-line-interface (CLI) program [Run.py](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/apps/Run.py). [RunNoConfig.py](https://github.com/NonlinearDynamicsDSU/gmn/blob/master/apps/RunNoConfig.py) does neither: it parses the command line with `ParseCmdLine( noConfig = True )`, which adds the flags for the parameters normally set in a config file, and populates a `Parameters` object directly, since its purpose is to run without a config file.
 
 If `args` is `None` `GMN.__init__` function arguments are used to populate args. 
 
-If `parameters` is `None` the `Parameters` object is read from the config file named by `args.configFile`, via `ConfigParser.ReadConfig()`. Command line values are not merged into it: they remain on `args`.
+If `parameters` is `None` the `Parameters` object is read from the config file named by `args.configFile`, via `ConfigParser.ReadConfig()`. A config file is not required when `parameters` is given.
+
+Constructor arguments and `args` are *external*: I/O, plotting, verbosity and the config file location. Everything that defines or tunes the run is *internal* and lives in `Parameters`: `backend`, `kernel`, `cores`, `chunks`, `kdWorkers` and `maxNodes`. Set them in the config file ([GMN], [Multiprocessing], [Network]), on a `Parameters` object, or with a command line flag. Precedence is `Parameters` default, then config file, then explicit command line flag (`gmn.ConfigParser.ApplyArgs()`).
 
 A config file may specify any subset of the recognized keys. Keys omitted from the file keep the default assigned in `Parameters.__init__`.
 
-`backend` and `kernel` default to `None` so that a config file can set them. Each is resolved as: an explicit constructor or CLI value, otherwise the config file `[GMN]` key, otherwise the `Parameters` default (`'serial'`, `True`).
+In an interpreter session:
+```python
+P = gmn.ConfigParser.ReadConfig( args )   # or gmn.Parameters()
+P.cores = 8; P.maxNodes = 50
+G = gmn.GMN( parameters = P )
+```
 
 | Parameter | Type | Default | Purpose |
 | --------- | ---- | ------- | ------- |
@@ -35,11 +40,6 @@ A config file may specify any subset of the recognized keys. Keys omitted from t
 | configFile  | string | None | Configuration file for Network / Nodes |
 | configDir   | string | None | Path to directory of configuration file(s) |
 | outputFile  | string | None | Generated data output file : .csv or .feather |
-| cores       | int    | 4    | Number of CPU processor cores |
-| backend     | string | None | 'serial' or 'parallel' |
-| chunks      | int    | None | parallel chunk size |
-| kdWorkers   | int    | None | thread workers in kdTree.query() : pyEDM only |
-| kernel      | bool   | None | True - float32 Simplex kernel : False - pyEDM node functions |
 | plot        | bool   | False| Logical to plot time series results |
 | plotType    | string | 'state' | 'time' or 'state' plot |
 | plotColumns | list   | []   | List of columns to plot |

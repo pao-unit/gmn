@@ -3,7 +3,9 @@ from argparse import ArgumentParser
 
 #--------------------------------------------------------------
 #--------------------------------------------------------------
-def ParseCmdLine( argv = None ):
+def ParseCmdLine( argv = None, noConfig = False ):
+    '''GMN CLI parser. noConfig adds the Parameters normally specified in
+       a config file, for RunNoConfig.py.'''
 
     parser = ArgumentParser( description = 'GMN' )
 
@@ -34,8 +36,9 @@ def ParseCmdLine( argv = None ):
     parser.add_argument('-c', '--cores',
                         dest    = 'cores', type = int, 
                         action  = 'store',
-                        default = 4,
-                        help    = 'Multiprocessing cores.')
+                        default = None,
+                        help    = 'Compute threads ( default Parameters.'
+                                  'cores = 4 ).')
 
     parser.add_argument('-b', '--backend',
                         dest    = 'backend', type = str,
@@ -70,6 +73,13 @@ def ParseCmdLine( argv = None ):
                                   'the kernel for eligible default-path '
                                   'nodes ( pyEDM is used automatically where '
                                   'required ).')
+
+    parser.add_argument('-mn', '--maxNodes',
+                        dest    = 'maxNodes', type = int,
+                        action  = 'store',
+                        default = None,
+                        help    = 'Use only the first maxNodes nodes of the '
+                                  'network ( plus targetNode if needed ).')
 
     parser.add_argument('-t', '--threads',
                         dest    = 'threads', type = int,
@@ -113,6 +123,131 @@ def ParseCmdLine( argv = None ):
                         dest   = 'DEBUG', # type = bool, 
                         action = 'store_true', default = False )
 
+    # Parameters normally read from a config file : no config file run
+    if noConfig :
+        _AddConfigArguments( parser )
+
     args = parser.parse_args( argv ) # if argv is None : default = sys.argv[1:]
 
     return args
+
+#--------------------------------------------------------------
+#--------------------------------------------------------------
+def _AddConfigArguments( parser ):
+    '''Arguments for Parameters normally specified in a config file.
+       Used only when running without a config file ( RunNoConfig.py ).'''
+
+    parser.add_argument('-md', '--mode',
+                        dest    = 'mode',  type = str,
+                        action  = 'store', default = 'generate',
+                        help    = 'GMN mode: generate or forecast')
+
+    parser.add_argument('-pS', '--predictionStart',
+                        dest    = 'predictionStart', type = int,
+                        action  = 'store',           default = 0,
+                        help    = 'predictionStart of generative mode.')
+
+    parser.add_argument('-pL', '--predictionLength',
+                        dest    = 'predictionLength', type = int,
+                        action  = 'store',            default = 10,
+                        help    = 'number of steps to generate')
+
+    parser.add_argument('-op', '--outPath',
+                        dest    = 'outPath', type = str,
+                        action  = 'store',   default = './',
+                        help    = 'output file path')
+
+    parser.add_argument('-do', '--dataOutFile',
+                        dest    = 'dataOutFile', type = str,
+                        action  = 'store',      default = '',
+                        help    = 'DataOut file')
+
+    parser.add_argument('-Ps', '--showPlot',
+                        dest    = 'showPlot',
+                        action  = 'store_true', default = False,
+                        help    = 'show plot')
+
+    parser.add_argument('-PT', '--plotType',
+                        dest    = 'plotType', type = str,
+                        action  = 'store',    default = 'state',
+                        help    = 'plot type: time or state')
+
+    parser.add_argument('-PF', '--plotFile',
+                        dest    = 'plotFile', type = str,
+                        action  = 'store', default = '',
+                        help    = 'plot file name')
+
+    parser.add_argument('-nn', '--networkName',
+                        dest    = 'networkName', type = str,
+                        action  = 'store',       default = '',
+                        help    = 'networkName')
+
+    parser.add_argument('-tn', '--targetNode', required = True,
+                        dest    = 'targetNode', type = str,
+                        action  = 'store',      default = '',
+                        help    = 'target Node')
+
+    parser.add_argument('-nf', '--networkFile', required = True,
+                        dest    = 'networkFile', type = str,
+                        action  = 'store', default = '',
+                        help    = 'network File')
+
+    parser.add_argument('-nd', '--networkData', required = True,
+                        dest    = 'networkData', type = str,
+                        action  = 'store', default = '',
+                        help    = 'network Data file')
+
+    parser.add_argument('-fn', '--function',
+                        dest    = 'function', type = str,
+                        action  = 'store',    default = 'Simplex',
+                        help    = 'node function')
+
+    parser.add_argument('-l', '--lib',
+                        dest    = 'lib',      type = str,
+                        action  = 'store', default = '',
+                        help    = 'lib')
+
+    parser.add_argument('-p', '--pred',
+                        dest    = 'pred',      type = str,
+                        action  = 'store', default = '',
+                        help    = 'pred')
+
+    parser.add_argument('-E', '--E',
+                        dest    = 'E',     type = int,
+                        action  = 'store', default = 3,
+                        help    = 'time delay embedding dimension.')
+
+    parser.add_argument('-Tp', '--Tp',
+                        dest    = 'Tp',    type = int,
+                        action  = 'store', default = 1,
+                        help    = 'Prediction interval')
+
+    parser.add_argument('-k', '--knn',
+                        dest    = 'knn',   type = int,
+                        action  = 'store', default = 0,
+                        help    = 'knn')
+
+    parser.add_argument('-tau', '--tau',
+                        dest    = 'tau',   type = int,
+                        action  = 'store', default = -1,
+                        help    = 'tau')
+
+    parser.add_argument('-xr', '--exclusionRadius',
+                        dest    = 'exclusionRadius', type = int,
+                        action  = 'store',           default = 0,
+                        help    = 'exclusion Radius')
+
+    parser.add_argument('-vL', '--validLib', nargs = '*',
+                        dest    = 'validLib', type = int,
+                        action  = 'store',    default = [],
+                        help    = 'validLib')
+
+    parser.add_argument('-fc', '--factor',
+                        dest    = 'factor', type = float,
+                        action  = 'store',  default = 1.0,
+                        help    = 'factor')
+
+    parser.add_argument('-os', '--offset',
+                        dest    = 'offset', type = float,
+                        action  = 'store',  default = 0.,
+                        help    = 'offset')

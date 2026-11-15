@@ -11,6 +11,7 @@ from time import time
 import gmn
 from   gmn.CLI_Parser   import ParseCmdLine
 from   gmn.ConfigParser import ReadConfig
+from   gmn.Parameters   import Parameters
 
 # Reset core affinity to override BLAS, numpy binding to single core
 sched_setaffinity( 0, range( cpu_count() ) )
@@ -70,7 +71,10 @@ def main():
     # Iterable of parameters for each configFile
     params = [ ReadConfig( args, configurationFile = f ) for f in configFiles ]
 
-    with Pool( processes = args.cores ) as pool:
+    # args.cores is None unless given : fall back to the Parameters default
+    processes = args.cores or Parameters().cores
+
+    with Pool( processes = processes ) as pool:
         pool.starmap( CallGenerate,
                       [ ( args, param ) for param in params ] )
 
