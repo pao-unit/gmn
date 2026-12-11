@@ -129,8 +129,8 @@ def Forecast( self ):
         raise RuntimeError( "Forecast knn function not available" )
 
     if self.args.DEBUG :
-        print( self.name, " smapPredictions:" )
-        print( smapPredictions )
+        print( self.name, " predictions:" )
+        print( predictions )
         print( '<----- Node:Forecast() : ',self.FunctionType.name,self.name )
         print('', flush = True)
 

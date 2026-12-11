@@ -22,6 +22,12 @@ TEMPLATE = { 'predictionStart'  : 700,
              '../network/ABCD_Test/ABCD_Network_E3_T0_tau-1_CMI.pkl',
              'networkData'      : '../data/TestData_ABCD.csv' }
 
+# The sweep : one file for each E and tau, and the base file name. Not
+# Parameters values ; E and tau are set per file.
+SWEEP = { 'E'           : [ 5, 6, 7, 8 ],
+          'tau'         : [ -1, -2, -3 ],
+          'baseFileStr' : 'ABCD_EX_tau-Y_TpZ' }
+
 # Directory of the config files when --configDir is not given
 CONFIG_DIR = './configTest'
 
@@ -44,11 +50,17 @@ def main():
        of the other GMN apps ( -h ) ; --E and --tau are lists.
     '''
 
-    args = ParseCmdLine( writeConfigs = True, defaults = TEMPLATE )
+    args = ParseCmdLine( app = 'writeConfigs',
+                          defaults = { **TEMPLATE, **SWEEP } )
+
+    # The sweep : the flag, else this tool's default
+    EList        = args.E           or SWEEP[ 'E' ]
+    tauList      = args.tau         or SWEEP[ 'tau' ]
+    baseFileStr  = args.baseFileStr or SWEEP[ 'baseFileStr' ]
 
     # ParameterTable defaults, then the template, then the command line
-    # flags. args.E and args.tau are the lists to write : parameters.E and
-    # parameters.tau are set per file below.
+    # flags. args.E and args.tau are lists : parameters.E and parameters.tau
+    # are set per file below.
     parameters = Parameters()
     for attribute, value in TEMPLATE.items() :
         setattr( parameters, attribute, value )
@@ -67,22 +79,22 @@ def main():
     chdir( configDir )
 
     # Create directories for E*
-    for E in args.E :
+    for E in EList :
         try:
             mkdir( 'E' + str( E ) )
         except FileExistsError:
             pass
 
-    for E in args.E :
+    for E in EList :
         parameters.E = E
 
-        for tau in args.tau :
+        for tau in tauList :
             # Write config files for tau*
             parameters.tau = tau
 
             # File strings for .cfg, .csv, .png
             # Replace X Y Z : 'ABCD_EX_tau-Y_TpZ'
-            baseStr = args.baseFileStr.replace( 'EX', 'E' + str(E),   1 )
+            baseStr = baseFileStr.replace( 'EX', 'E' + str(E),   1 )
             baseStr = baseStr.replace( 'tau-Y', 'tau' + str(tau),     1 )
             baseStr = baseStr.replace( 'TpZ', 'Tp' + str(parameters.Tp), 1 )
 

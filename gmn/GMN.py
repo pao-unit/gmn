@@ -76,7 +76,9 @@ class GMN:
         # A config file is required only when no Parameters were given :
         # a Parameters object ( RunNoConfig, interpreter ) stands alone
         if parameters is None:
-            if args.configDir is None and args.configFile is None:
+            # An app's args may not carry configDir or configFile
+            if getattr( args, 'configDir', None ) is None and \
+               getattr( args, 'configFile', None ) is None:
                 raise RuntimeError( 'GMN(): configFile or parameters '
                                     'is required.' )
 

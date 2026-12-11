@@ -46,7 +46,7 @@ def main():
     '''
 
     startTime = time()
-    args      = ParseCmdLine()
+    args      = ParseCmdLine( app = 'runDir' )
 
     if not args.configDir :
         raise RuntimeError( "No config file directory (-d) specified." )

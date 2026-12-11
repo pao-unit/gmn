@@ -34,7 +34,7 @@ from   gmn.Plot         import ( PlotFixedHorizonPredictions,
 def main( argv = None ):
     '''CompareNetworks command line interface.'''
 
-    args      = ParseCmdLine( argv, compare = True )
+    args      = ParseCmdLine( argv, app = 'compare' )
     startTime = datetime.now()
 
     if args.plotFile and not Path( args.plotFile ).suffix :

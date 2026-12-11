@@ -10,7 +10,7 @@ The run-time tuning parameters ( `backend`, `kernel`, `cores`, `chunks`, `kdWork
 
 `maxNodes` replaces the network with its first `maxNodes` nodes in the order they appear in the network graph, plus `targetNode` if it is not among them. Connections to dropped nodes are removed.
 
-Every parameter is one entry in `gmn/ParameterTable.py`: its section, config key, default, type, command line flag and help text. `Parameters`, the config file reader and the command line parser are all generated from that table, so it is the authority for parameter names and defaults ( this page's sample configuration is written by hand ). `-h` lists every command line option with its default, grouped by config file section. A command line flag overrides the config file, which overrides the default; a boolean parameter has `--x` and `--noX` flags.
+Every parameter is one entry in `gmn/ParameterTable.py`: its section, config key, default, type, command line flag and help text. `Parameters`, the config file reader and the command line parser are all generated from that table, so it is the authority for parameter names and defaults ( this page's sample configuration is written by hand ). `-h` lists the command line options of the app with their defaults, grouped by config file section; an app lists only the parameters it uses ( the `apps` field of the table ). A command line flag overrides the config file, which overrides the default; a boolean parameter has `--x` and `--noX` flags.
 
 ### Mode
 

@@ -17,7 +17,7 @@ def main():
        Defaults are in ParameterTable.py, flags in -h.
     '''
 
-    args = ParseCmdLine( noConfig = True )
+    args = ParseCmdLine( app = 'runNoConfig' )
 
     if args.verbose :
         print( args )

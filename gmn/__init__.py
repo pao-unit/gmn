@@ -12,4 +12,4 @@ from .Parameters   import *
 from .Plot         import *
 
 __version__     = "2.2.0"
-__versionDate__ = "2026-12-10"
+__versionDate__ = "2026-12-11"

@@ -316,7 +316,7 @@ data loading.
 
 ## CompareNetworks without a config file
 
-- `ParseCmdLine( compare = True )` adds the CompareNetworks arguments ( `-NW --networks`, `--horizons`, `-M`, `-G`, `--layout`, `--noLabels`, `-L` ) and the Parameters arguments as an alternative to `-i` ( `-tn` and `-nd` required, mode defaults to genfixedhorizon, no `-nf` ). `-i` with a Parameters argument is an error.
+- `ParseCmdLine( app = 'compare' )` adds the CompareNetworks arguments ( `-NW --networks`, `--horizons`, `-M`, `-G`, `--layout`, `--noLabels`, `-L` ) and the Parameters arguments as an alternative to `-i` ( `-tn` and `-nd` required, mode defaults to genfixedhorizon, no `-nf` ). `-i` with a Parameters argument is an error.
 - `ArgsToParameters( args )` in CLI_Parser.py is the argparse to Parameters copy, used by RunNoConfig.py and CompareNetworks.py.
 - Run.py and RunNoConfig.py dispatch on exact mode: generate, genfixedhorizon, forecast, else ValueError.
 
@@ -335,5 +335,12 @@ data loading.
 
 ## WriteConfigs ( stage 4 )
 
-- `WriteConfigs.py` uses `ParseCmdLine( writeConfigs = True, defaults = TEMPLATE )`: the parameter flags of the other apps, with `--E` and `--tau` as lists and `--baseFileStr`. `TEMPLATE` holds its ABCD test values and is shown in `-h` through the `defaults` argument.
+- `WriteConfigs.py` uses `ParseCmdLine( app = 'writeConfigs', defaults = TEMPLATE )`: the parameter flags of the other apps, with `--E` and `--tau` as lists and `--baseFileStr`. `TEMPLATE` holds its ABCD test values and is shown in `-h` through the `defaults` argument.
 - Config files are written from `Parameters` by looping over `PARAMETERS`, so every parameter appears ; there is no hand-written template. Only `mode` differs from the previous output ( `generate`, not `Generate` ).
+
+## Per-app flags ( apps field )
+
+- Each `PARAMETERS` entry and each `CLI_OPTIONS` row has an optional `apps` field ( default all of `APPS`: run, runNoConfig, runDir, compare, writeConfigs ). `ParseCmdLine( app = ... )` builds a parser from the entries whose apps include it, so an app's `-h` lists only its own flags and no empty group.
+- `cli = False` marks parameters nothing reads ( networkName, nodeInfo, nodeData, libSizes, sample, random, includeData, seed, offset ) : config keys only, reserved for future use.
+- Shorthands `NOT_COMPARE` and `NOT_WRITECONFIGS` in ParameterTable.py keep the `apps` fields short. `--configDir` and `--threads` are runDir options, `--configFile` is run and compare. CLI_OPTIONS rows are checked at import ( unknown group or app ). WriteConfigs.py holds its own sweep defaults ( `SWEEP` ) and shows them in `-h` through `defaults`.
+- Tests: `tests/test_cli_parser.py` ( table, precedence, per-app parsers ).
