@@ -2,7 +2,7 @@
 
 # Python distribution modules
 from multiprocessing import set_start_method, Pool
-from os import cpu_count, environ, listdir, sched_setaffinity, walk
+from os import cpu_count, environ, sched_setaffinity, walk
 from time import time
 
 # Community modules

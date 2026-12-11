@@ -140,9 +140,10 @@ def Generate( self, lastDataOut ):
         val = S['predictions']['Predictions'].iloc[-1]
 
         # SMap can diverge if E, tau are not appropriate
-        if abs( val ) > 1E15 :
+        if abs( val ) > DIVERGENCE_LIMIT :
             raise RuntimeError( "Generate:SMap() Node: " + self.name +\
-                                "   Divergence detected (>1E15)" )
+                                "   Divergence detected (>" +
+                                str( DIVERGENCE_LIMIT ) + ")" )
 
     #--------------------------------------------------------------------
     elif self.FunctionType.value == FunctionType.kedmSimplex.value :
@@ -246,6 +247,99 @@ def Generate( self, lastDataOut ):
         print( self.name, "val:", val )
         print( '<----- Node:Generate() : ',self.FunctionType.name,self.name )
         print('', flush = True)
+
+    return val
+
+#----------------------------------------------------------------------
+#----------------------------------------------------------------------
+def GenerateFixedHorizon( self, lastDataOut ):
+    '''Node method
+       Called from GMN GenerateFixedHorizon() for each step of a free-run
+       that began at an origin ( see Node.SetOrigin ). Same stepping as
+       Generate() with two differences : the library is the fixed lib
+       Parameters, and pred is always the last row of the node frame
+       ( Parameters.pred is the network pred interval, not a query ).
+       Simplex and SMap only.'''
+
+    if self.FunctionType.value not in ( FunctionType.Simplex.value,
+                                        FunctionType.SMap.value ) :
+        raise RuntimeError( "GenerateFixedHorizon " + self.FunctionType.name +
+                            " function not available" )
+
+    # Kernel path : advance the query buffer only, as Generate().
+    if self.KernelLib is not None :
+        from .SimplexKernel import Generate as KernelGenerate
+
+        if lastDataOut is not None :
+            rowVals = lastDataOut.to_numpy()[ 0 ]
+            self.KernelLib.Append( rowVals[ self.KernelColPos ] )
+
+        return KernelGenerate( self.KernelLib )
+
+    # pyEDM path : append the generated row to the truncated frame
+    if lastDataOut is not None :
+        self.data = concat( [ self.data, lastDataOut ] )
+
+    Parameters = self.Parameters
+    data       = self.data
+    lib        = Parameters.lib        # fixed library, as written
+
+    if self.FunctionType.value == FunctionType.Simplex.value :
+        pred = "%d %d" % ( data.shape[0] - 1, data.shape[0] )
+
+        S = self.Function( dataFrame       = data,
+                           lib             = lib,
+                           pred            = pred,
+                           E               = Parameters.E,
+                           Tp              = Parameters.Tp,
+                           knn             = Parameters.knn,
+                           tau             = Parameters.tau,
+                           exclusionRadius = Parameters.exclusionRadius,
+                           columns         = Parameters.columns,
+                           target          = Parameters.target,
+                           embedded        = Parameters.embedded,
+                           validLib        = Parameters.validLib,
+                           generateSteps   = Parameters.generateSteps,
+                           kdWorkers       = self.kdWorkers )
+
+        return S['Predictions'].iloc[-1]
+
+    # SMap : multivariate requires embedded = True, as in Generate()
+    df = Embed( dataFrame = data, E = Parameters.E,
+                tau = Parameters.tau, columns = Parameters.columns )
+
+    # Remove leading NaN from the time shift ; lib rows are data rows,
+    # so shift them by the same offset into the embedded frame
+    offset = ( Parameters.E - 1 ) * abs( Parameters.tau )
+    df     = df.iloc[ offset : ]
+    df.insert( 0, 'time', arange( df.shape[0] ), allow_duplicates = True )
+
+    libStart, libEnd = [ int( x ) for x in lib.split() ]
+    lib  = "%d %d" % ( max( 1, libStart - offset ), libEnd - offset )
+    pred = "%d %d" % ( df.shape[0] - 1, df.shape[0] )
+
+    S = self.Function( dataFrame       = df,
+                       lib             = lib,
+                       pred            = pred,
+                       E               = Parameters.E,
+                       Tp              = Parameters.Tp,
+                       knn             = Parameters.knn,
+                       tau             = Parameters.tau,
+                       theta           = Parameters.theta,
+                       exclusionRadius = Parameters.exclusionRadius,
+                       columns         = df.columns[1:-1],
+                       target          = Parameters.target + '(t-0)',
+                       solver          = None,
+                       embedded        = Parameters.embedded,
+                       validLib        = Parameters.validLib,
+                       generateSteps   = Parameters.generateSteps )
+
+    val = S['predictions']['Predictions'].iloc[-1]
+
+    if abs( val ) > DIVERGENCE_LIMIT :
+        raise RuntimeError( "GenerateFixedHorizon:SMap() Node: " + self.name +
+                            "   Divergence detected (>" +
+                            str( DIVERGENCE_LIMIT ) + ")" )
 
     return val
 

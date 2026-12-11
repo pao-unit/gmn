@@ -174,6 +174,20 @@ class NodeLibrary:
         self.predRow += 1
 
     #------------------------------------------------------------------
+    def ResetQuery( self, rawTail, predRow ):
+        '''Return the query state to a new origin. The library is frozen
+           and untouched.
+
+        Arguments:
+            rawTail : ndarray ( span + 1, nCols ) observed raw rows ending
+                      at the origin.
+            predRow : int. 0-based data row of the origin.
+        '''
+
+        self.rollBuffer = np.asarray( rawTail, dtype = np.float32 ).copy()
+        self.predRow    = int( predRow )
+
+    #------------------------------------------------------------------
     def TargetAt( self, nbrRows ):
         '''Gather library target-at-neighbor+Tp for original row indices.
 

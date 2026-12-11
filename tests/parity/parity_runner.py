@@ -207,33 +207,6 @@ def CheckTrajectory( name, meta, arrays, relTol ):
     return ( len( fails ) == 0 ), fails
 
 #----------------------------------------------------------------------
-def CompareTrajectory( candTraj, oracleArrays, nodes, relTol, band ):
-    '''Kernel-stage helper : step-1 anchored at relTol, horizon within a
-       bounded-divergence band. Returns ( passed, detail ).'''
-
-    detail = []
-    passed = True
-
-    for node in nodes :
-        oracle = oracleArrays[ f'traj_{node}' ]
-        cand   = np.asarray( candTraj[ node ], float )
-
-        # Step-1 anchor : tight.
-        ok1, rel1 = RelClose( cand[ :1 ], oracle[ :1 ], relTol )
-        if not ok1 :
-            passed = False
-            detail.append( f'{node}: step-1 rel={rel1:.2e}' )
-
-        # Horizon : max relative divergence must stay within band.
-        denom  = np.maximum( np.abs( oracle ), 1e-9 )
-        maxDiv = float( ( np.abs( cand - oracle ) / denom ).max() )
-        if maxDiv > band :
-            passed = False
-            detail.append( f'{node}: horizon div={maxDiv:.2e} > {band}' )
-
-    return passed, detail
-
-#----------------------------------------------------------------------
 def main():
     parser = argparse.ArgumentParser( description = 'Parity runner' )
     parser.add_argument( '--fixtures', default = 'tests/parity/fixtures',

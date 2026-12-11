@@ -1,14 +1,18 @@
 
 # Python distribution modules
 from datetime import datetime
+from pathlib  import Path
 
 # Community modules
-from pandas import DataFrame, concat
-from numpy  import full, nan
+from pandas   import DataFrame, concat
+from numpy    import full, nan, arange
+from pyEDM    import ComputeError
 
 # Local modules 
 from .Network      import Network
-from .Auxiliary    import TimeExtension
+from .Common       import MIN_SCORED_TARGETS
+from .Auxiliary    import ( TimeExtension, Horizons, ResolveLibPred,
+                            LongestPathLines )
 from .CLI_Parser   import ParseCmdLine
 from .ConfigParser import ReadConfig, ApplyArgs
 from .Schedule     import ( PoolWidth, ChunkCount, ChunkNodes,
@@ -21,16 +25,16 @@ class GMN:
     '''
 
     # import Plot as a GMN class method
-    from .Plot import Plot
+    from .Plot import Plot, PlotFixedHorizon
 
     #-------------------------------------------------------------------
     def __init__( self,
                   args        = None,  parameters = None,
                   configFile  = None,  configDir  = None,
-                  outputFile  = None,
-                  plot        = False, plotType   = 'state',
-                  plotColumns = [],    plotFile   = None,
-                  figureSize  = [8,8], verbose    = False, debug = False ):
+                  dataOutFile = None,
+                  showPlot    = None,  plotType   = None,
+                  plotColumns = None,  plotFile   = None,
+                  figureSize  = None,  verbose    = False, debug = False ):
 
         '''Constructor
 
@@ -59,12 +63,13 @@ class GMN:
             # Insert constructor arguments into args
             args.configFile  = configFile
             args.configDir   = configDir
-            args.outputFile  = outputFile
-            args.Plot        = plot
+            # None : not given, so Parameters keep their value
+            args.dataOutFile = dataOutFile
+            args.showPlot    = showPlot
             args.plotType    = plotType
             args.plotColumns = plotColumns
-            args.PlotFile    = plotFile
-            args.FigureSize  = figureSize
+            args.plotFile    = plotFile
+            args.figureSize  = figureSize
             args.verbose     = verbose
             args.DEBUG       = debug
 
@@ -91,6 +96,13 @@ class GMN:
         self.DataOut     = None
         self.lastDataOut = None
 
+        # Set by GenerateFixedHorizon() : init messages, edge count of the
+        # longest path to the target, and the last run's lib / pred /
+        # predictions / scores
+        self.InitMessages     = []
+        self.LongestPathEdges = 0
+        self.FixedHorizon     = None
+
         if args.DEBUG :
             import faulthandler
             faulthandler.enable()
@@ -103,7 +115,9 @@ class GMN:
         # and fall back to pyEDM. No-op unless Parameters.kernel is set.
         # Kernel is ON by default. --noKernel reverts ALL nodes to the
         # pyEDM node functions.
-        if parameters.kernel :
+        # genfixedhorizon sets up the kernel in GenerateFixedHorizon(), once
+        # lib & pred are resolved.
+        if parameters.kernel and parameters.mode.lower() != 'genfixedhorizon' :
             nKernel = 0
             for nodeName in self.Network.TopologicalSorted :
                 node = self.Network.Graph.nodes[ nodeName ]['Node']
@@ -251,26 +265,177 @@ class GMN:
         self.Output()
 
     #-------------------------------------------------------------------
-    def Output( self ):
-        '''Write DataOut file(s). Plot'''
+    def GenerateFixedHorizon( self, horizons = 2, quiet = False ):
+        '''Rolling fixed-horizon generation, scored against observed data.
 
-        fmt = "%." + str( self.args.round ) + "f"
-        
-        # Write DataOut file(s)
-        if self.args.outputFile:
-            if '.csv' in self.args.outputFile[-4:] :
-                self.DataOut.to_csv( self.args.outputFile,
-                                     float_format = fmt, index = False )
-            elif '.feather' in self.args.outputFile[-8:] :
-                self.DataOut.to_feather( self.args.outputFile )
+        For every origin o in the pred interval each node restarts from
+        the observed rows 1..o, free-runs max( horizons ) steps with
+        network feedback ( as Generate() ) and the step h output is the
+        prediction of row o + h. lib is fixed : never changed or clipped.
+
+        horizons : int or list of int, each >= 2 ( 1 is Forecast ).
+        quiet    : do not print the init messages ( always in
+                   self.InitMessages ).
+
+        Returns ( predictions, scores ) :
+          predictions : { h : DataFrame } time column + node columns over
+                        the scored target rows. Row t holds the step h
+                        output of origin t - h. DataFrame index is the
+                        0-based row position in Network.data.
+          scores      : DataFrame node, horizon, n, RMSE, rho
+        '''
+
+        parameters = self.Parameters
+        network    = self.Network
+        graph      = network.Graph
+        data       = network.data
+        nodeList   = network.TopologicalSorted
+        target     = parameters.targetNode
+        messages   = []
+
+        if parameters.mode.lower() != 'genfixedhorizon' :
+            raise ValueError( 'GMN.GenerateFixedHorizon(): mode must be '
+                              'genfixedhorizon, not ' + parameters.mode )
+
+        if target not in graph :
+            raise ValueError( 'GMN.GenerateFixedHorizon(): targetNode ' +
+                              target + ' is not in the network.' )
+
+        hList = Horizons( horizons )
+        hMin, hMax = hList[ 0 ], hList[ -1 ]
+
+        L0, L1, P0, P1 = ResolveLibPred( parameters.lib, parameters.pred,
+                                         data.shape[ 0 ], messages )
+        libStr  = f'{L0} {L1}'
+        predStr = f'{P0} {P1}'
+
+        # First scored target row and count, per horizon
+        tStart = { h : max( P0, L1 + h ) for h in hList }
+
+        for h in hList :
+            n = P1 - tStart[ h ] + 1
+            if n < MIN_SCORED_TARGETS :
+                raise ValueError( f'GMN.GenerateFixedHorizon(): horizon {h}'
+                                  f' has {n} scored targets, fewer than '
+                                  f'{MIN_SCORED_TARGETS}.' )
+
+        # lib & pred are network level : one fixed library. Each Node holds
+        # its own copy of Parameters, so write to every node.
+        for nodeName in nodeList :
+            node = graph.nodes[ nodeName ][ 'Node' ]
+            nodeParameters = node.Parameters
+
+            if ( nodeParameters.lib.split() or
+                 nodeParameters.pred.split() ) and \
+               ( nodeParameters.lib.split()  != libStr.split() or
+                 nodeParameters.pred.split() != predStr.split() ) :
+                messages.append( f'Node {nodeName} : node.cfg lib/pred '
+                                 f'ignored ( {nodeParameters.lib} / '
+                                 f'{nodeParameters.pred} ), using '
+                                 f'lib {libStr}, pred {predStr}' )
+
+            nodeParameters.lib  = libStr
+            nodeParameters.pred = predStr
+
+        parameters.lib  = libStr
+        parameters.pred = predStr
+
+        edges, lines = LongestPathLines( graph, target, hMax )
+        messages    += lines
+
+        # Kernel path per node, else pyEDM with the reason
+        for nodeName in nodeList :
+            node = graph.nodes[ nodeName ][ 'Node' ]
+            node.KernelLib = None
+
+            if parameters.kernel :
+                node.KernelSetup()
             else :
-                print( 'GMN.Output(): Unrecognized output file format' )
+                node.KernelReason = 'kernel disabled'
 
-        if len( self.Parameters.dataOutFile ) and \
-           not self.Parameters.dataOutFile.isspace():
-            outFile = self.Parameters.outPath + '/' + self.Parameters.dataOutFile
+            if node.KernelLib is None :
+                messages.append( f'Node {nodeName} : pyEDM path '
+                                 f'( {node.KernelReason} )' )
+
+        self.InitMessages     = messages
+        self.LongestPathEdges = edges
+
+        if not quiet :
+            for message in messages :
+                print( message, flush = True )
+
+        # Free-run loop. Same flat step as Generate() : every node reads
+        # the previous step's output row.
+        dataColumns = network.dataColumns
+        colPos      = { name : i for i, name in enumerate( dataColumns ) }
+        nodePos     = [ colPos[ name ] for name in nodeList ]
+        nodes       = [ graph.nodes[ name ][ 'Node' ] for name in nodeList ]
+        preds       = { h : full( ( P1 - tStart[ h ] + 1, len( nodeList ) ),
+                                  nan ) for h in hList }
+
+        for origin in range( L1, P1 - hMin + 1 ) :
+            for node in nodes :
+                node.SetOrigin( origin )
+
+            lastDataOut = None
+
+            for step in range( 1, min( hMax, P1 - origin ) + 1 ) :
+                row = full( len( dataColumns ), nan )
+
+                for node in nodes :
+                    row[ colPos[ node.name ] ] = \
+                        node.GenerateFixedHorizon( lastDataOut )
+
+                lastDataOut = DataFrame( [ row ], columns = dataColumns )
+                t           = origin + step
+
+                if step in preds and t >= tStart[ step ] :
+                    preds[ step ][ t - tStart[ step ] ] = row[ nodePos ]
+
+        # Predictions frames and scores
+        timeName    = network.timeColumnName
+        predictions = {}
+        scoreRows   = []
+
+        for h in hList :
+            rows  = arange( tStart[ h ] - 1, P1 )
+            frame = DataFrame( preds[ h ], columns = nodeList, index = rows )
+            frame.insert( 0, timeName,
+                          data[ timeName ].iloc[ rows ].to_numpy() )
+            predictions[ h ] = frame
+
+            for nodeName in nodeList :
+                obs = data[ nodeName ].to_numpy()[ rows ]
+                err = ComputeError( obs, frame[ nodeName ].to_numpy() )
+                scoreRows.append( { 'node' : nodeName, 'horizon' : h,
+                                    'n' : len( rows ),
+                                    'RMSE' : err[ 'RMSE' ],
+                                    'rho'  : err[ 'rho'  ] } )
+
+        scores = DataFrame( scoreRows )
+
+        self.FixedHorizon = { 'predictions' : predictions, 'scores' : scores,
+                              'horizons' : hList, 'lib' : ( L0, L1 ),
+                              'pred' : ( P0, P1 ) }
+
+        return predictions, scores
+
+    #-------------------------------------------------------------------
+    def Output( self ):
+        '''Write the DataOut file, then plot if requested.'''
+
+        parameters = self.Parameters
+        fmt        = "%." + str( parameters.round ) + "f"
+
+        # Write the DataOut file, in outPath. An absolute dataOutFile is
+        # used as is ( Path / absolute path is the absolute path ).
+        if len( parameters.dataOutFile ) and \
+           not parameters.dataOutFile.isspace():
+            outFile = str( Path( parameters.outPath ) /
+                           parameters.dataOutFile )
             if '.csv' in outFile[-4:] :
-                self.DataOut.to_csv( outFile, float_format = fmt, index = False )
+                self.DataOut.to_csv( outFile, float_format = fmt,
+                                     index = False )
             elif '.feather' in outFile[-8:] :
                 self.DataOut.to_feather( outFile )
             else :
@@ -281,6 +446,5 @@ class GMN:
             print( self.DataOut, flush = True )
 
         # Plot
-        if self.args.Plot or self.args.StatePlot or \
-           self.Parameters.showPlot or len( self.Parameters.plotFile ):
+        if self.Parameters.showPlot or len( self.Parameters.plotFile ):
             self.Plot()

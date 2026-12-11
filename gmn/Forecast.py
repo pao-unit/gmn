@@ -51,8 +51,9 @@ def Forecast( self ):
                            validLib        = Parameters.validLib,
                            generateSteps   = Parameters.generateSteps )
 
-        # Return tuple of time and Predictions
-        val = ( S.iloc[:,0], S['Predictions'] )
+        # Return tuple of time and Predictions below
+        time        = S.iloc[:,0]
+        predictions = S['Predictions']
 
     #--------------------------------------------------------------------
     elif self.FunctionType.value == FunctionType.SMap.value :
@@ -97,13 +98,15 @@ def Forecast( self ):
                            validLib        = Parameters.validLib,
                            generateSteps   = Parameters.generateSteps )
 
-        # Return tuple of time and Predictions
-        val = ( S['predictions'].iloc[:,0], S['predictions']['Predictions'] )
+        # Return tuple of time and Predictions below
+        time        = S['predictions'].iloc[:,0]
+        predictions = S['predictions']['Predictions']
 
         # SMap can diverge if E, tau are not appropriate
-        if val.max() > 1E15 :
+        if predictions.abs().max() > DIVERGENCE_LIMIT :
             raise RuntimeError( "Forecast:SMap() Node: " + self.name +\
-                                "   Divergence detected (>1E15)" )
+                                "   Divergence detected (>" +
+                                str( DIVERGENCE_LIMIT ) + ")" )
 
     #--------------------------------------------------------------------
     elif self.FunctionType.value == FunctionType.kedmSimplex.value :
@@ -126,8 +129,10 @@ def Forecast( self ):
         raise RuntimeError( "Forecast knn function not available" )
 
     if self.args.DEBUG :
-        print( self.name, "val:", val )
+        print( self.name, " smapPredictions:" )
+        print( smapPredictions )
         print( '<----- Node:Forecast() : ',self.FunctionType.name,self.name )
         print('', flush = True)
 
-    return val
+    # Return tuple of time and Predictions
+    return ( time, predictions )

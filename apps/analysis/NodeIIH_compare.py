@@ -6,7 +6,6 @@ from pickle   import load as pickle_load
 
 # Community modules
 from pandas import read_csv, read_feather, DataFrame
-from numpy  import zeros
 
 import matplotlib.pyplot as plt
 

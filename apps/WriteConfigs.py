@@ -2,10 +2,28 @@
 
 # Python distribution modules
 import configparser
-from   argparse import ArgumentParser
-from   os       import mkdir, chdir
+from   os import mkdir, chdir
 
-# Local modules 
+# Local modules
+from gmn.CLI_Parser     import ParseCmdLine
+from gmn.ConfigParser   import ApplyArgs
+from gmn.ParameterTable import PARAMETERS
+from gmn.Parameters     import Parameters
+
+# This tool's values for the ABCD test network. They replace the
+# ParameterTable defaults before the command line flags are applied, and
+# are shown in -h. A flag overrides any of them, e.g. --predictionStart.
+TEMPLATE = { 'predictionStart'  : 700,
+             'predictionLength' : 300,
+             'plotColumns'      : [ 'Out', 'A', 'B', 'C', 'D' ],
+             'nodeInfo'         : 'Node description',
+             'targetNode'       : 'Out',
+             'networkFile'      :
+             '../network/ABCD_Test/ABCD_Network_E3_T0_tau-1_CMI.pkl',
+             'networkData'      : '../data/TestData_ABCD.csv' }
+
+# Directory of the config files when --configDir is not given
+CONFIG_DIR = './configTest'
 
 #----------------------------------------------------------------------------
 #----------------------------------------------------------------------------
@@ -18,36 +36,35 @@ def main():
        2) In this dir create [args.E] directories (E*)
        3) In each E*/ create [args.tau] .cfg files as: *EX_tauY_TpZ.cfg
           where E(X), tau(Y), Tp(Z) are from the [args.E], [args.tau], args.Tp
-          if args.outPath is not empty:
+          if outPath is not empty:
             'dataOutFile', 'plotFile' are set from the E(X), tau(Y), Tp(Z)
+
+       Every parameter is written ( ParameterTable.py ) : its default, this
+       tool's TEMPLATE value, or the command line flag. The flags are those
+       of the other GMN apps ( -h ) ; --E and --tau are lists.
     '''
 
-    args = ParseCmdLine()
+    args = ParseCmdLine( writeConfigs = True, defaults = TEMPLATE )
 
-    config = DefaultConfig()
+    # ParameterTable defaults, then the template, then the command line
+    # flags. args.E and args.tau are the lists to write : parameters.E and
+    # parameters.tau are set per file below.
+    parameters = Parameters()
+    for attribute, value in TEMPLATE.items() :
+        setattr( parameters, attribute, value )
 
-    # Replace default config with parameters
-    config['GMN']['predictionStart']  = args.predStart
-    config['GMN']['predictionLength'] = args.predLength
-    config['I/O']['outPath']          = args.outPath
-    config['I/O']['plotColumns']      = args.plotColumns
-
-    config['Network']['targetNode'] = args.targetNode
-    config['Network']['file']       = args.networkFile
-    config['Network']['data']       = args.networkData
-
-    config['Node']['function'] = args.nodeFunction
-
-    config['EDM']['Tp'] = str( args.Tp )
+    ApplyArgs( args, parameters )
 
     # Based on args, create directories of E* each with tau*
     # First, create the configDir and change dir
-    try:
-        mkdir( args.configDir )
-    except FileExistsError:
-        print( args.configDir, 'exists.' )
+    configDir = args.configDir or CONFIG_DIR
 
-    chdir( args.configDir )
+    try:
+        mkdir( configDir )
+    except FileExistsError:
+        print( configDir, 'exists.' )
+
+    chdir( configDir )
 
     # Create directories for E*
     for E in args.E :
@@ -57,195 +74,56 @@ def main():
             pass
 
     for E in args.E :
-        config['EDM']['E'] = str( E )
+        parameters.E = E
 
         for tau in args.tau :
             # Write config files for tau*
-            # Set config file tau
-            config['EDM']['tau'] = str( tau )
+            parameters.tau = tau
 
             # File strings for .cfg, .csv, .png
             # Replace X Y Z : 'ABCD_EX_tau-Y_TpZ'
             baseStr = args.baseFileStr.replace( 'EX', 'E' + str(E),   1 )
             baseStr = baseStr.replace( 'tau-Y', 'tau' + str(tau),     1 )
-            baseStr = baseStr.replace( 'TpZ',   'Tp'  + str(args.Tp), 1 )
+            baseStr = baseStr.replace( 'TpZ', 'Tp' + str(parameters.Tp), 1 )
 
             configFile = baseStr + '.cfg'
 
-            if len( args.outPath ) :
-                config['I/O']['dataOutFile'] = baseStr + '.csv'
-                config['I/O']['plotFile']    = baseStr + '.png'
+            if len( parameters.outPath ) :
+                parameters.dataOutFile = baseStr + '.csv'
+                parameters.plotFile    = baseStr + '.png'
             else :
-                config['I/O']['dataOutFile'] = ''
-                config['I/O']['plotFile']    = ''
+                parameters.dataOutFile = ''
+                parameters.plotFile    = ''
 
-            configDir = './E' + str( E )
-
-            WriteConfig( config, configDir, configFile )
-
+            WriteConfig( parameters, './E' + str( E ), configFile )
 
 #------------------------------------------------------------------------
 #------------------------------------------------------------------------
-def WriteConfig( config, configDir, configFile ):
+def WriteConfig( parameters, configDir, configFile ):
+    '''Write parameters as a config file : one key for each ParameterTable
+       entry, in table order. A parameter that is None ( unset : chunks,
+       kdWorkers, maxNodes ) is left out so the reader keeps its default.'''
 
-    with open( configDir + '/' + configFile, 'w' ) as cf:
-        config.write( cf )
-    
-#------------------------------------------------------------------------
-#------------------------------------------------------------------------
-def DefaultConfig():
-
-    '''Default configuration file'''
-
-    # Create ConfigParser object
     config = configparser.ConfigParser()
     config.optionxform = lambda option: option # preserve case
 
-    config['GMN'] = {}
-    config['GMN']['mode']             = 'Generate'
-    config['GMN']['predictionStart']  = '700'
-    config['GMN']['predictionLength'] = '300'
+    for section, rows in PARAMETERS.items() :
+        config[ section ] = {}
 
-    config['I/O'] = {}
-    config['I/O']['outPath']          = '.'
-    config['I/O']['dataOutFile']      = 'ABCD_E3_tau-1_Tp1.csv'
-    config['I/O']['showPlot']         = 'False'
-    config['I/O']['plotType']         = 'state'
-    config['I/O']['plotColumns']      = 'Out A B C D'
-    config['I/O']['plotFile']         = 'ABCD_E3_tau-1_Tp1.png'
+        for attribute, row in rows.items() :
+            value = getattr( parameters, attribute )
 
-    config['Network'] = {}
-    config['Network']['name']       = ''
-    config['Network']['targetNode'] = 'Out'
-    config['Network']['file']       =\
-        '../network/ABCD_Test/ABCD_Network_E3_T0_tau-1_CMI.pkl'
-    config['Network']['data']       = '../data/TestData_ABCD.csv'
+            if value is None :
+                continue
 
-    config['Node'] = {}
-    config['Node']['info']       = 'Node description'
-    config['Node']['function']   = 'Simplex'
-    config['Node']['data']       = ''
-    config['Node']['configPath'] = ''
+            # A list is written space separated, as ReadConfig reads it
+            if isinstance( value, list ) :
+                value = ' '.join( str( x ) for x in value )
 
-    config['EDM'] = {}
-    config['EDM']['lib']             = ''
-    config['EDM']['pred']            = ''
-    config['EDM']['E']               = '3'
-    config['EDM']['Tp']              = '1'
-    config['EDM']['knn']             = '0'
-    config['EDM']['tau']             = '-1'
-    config['EDM']['theta']           = '3'
-    config['EDM']['exclusionRadius'] = '0'
-    config['EDM']['columns']         = ''
-    config['EDM']['target']          = ''
-    config['EDM']['solver']          = ''
-    config['EDM']['embedded']        = 'False'
-    config['EDM']['validLib']        = ''
-    config['EDM']['generateSteps']   = '0'
-    config['EDM']['libSizes']        = ''
-    config['EDM']['sample']          = '0'
-    config['EDM']['random']          = 'False'
-    config['EDM']['includeData']     = 'False'
-    config['EDM']['seed']            = '0'
+            config[ section ][ row.get( 'key', attribute ) ] = str( value )
 
-    config['Scale'] = {}
-    config['Scale']['factor'] = '1'
-    config['Scale']['offset'] = '0'
-
-    return config
-
-#--------------------------------------------------------------
-#--------------------------------------------------------------
-def ParseCmdLine():
-
-    parser = ArgumentParser( description = 'Write config' )
-
-    parser.add_argument('-d', '--configDir',
-                        dest    = 'configDir', type = str, 
-                        action  = 'store',
-                        default = './configTest',
-                        help    = 'Directory of config files.')
-
-    parser.add_argument('-PL', '--predLength',
-                        dest    = 'predLength', type = str, 
-                        action  = 'store',
-                        default = '300',
-                        help    = 'predLength')
-
-    parser.add_argument('-PS', '--predStart',
-                        dest    = 'predStart', type = str, 
-                        action  = 'store',
-                        default = '700',
-                        help    = 'predStart')
-
-    parser.add_argument('-OP', '--outPath',
-                        dest    = 'outPath', type = str, 
-                        action  = 'store',
-                        default = './',
-                        help    = 'outPath')
-
-    parser.add_argument('-PC', '--plotColumns',
-                        dest    = 'plotColumns', type = str, 
-                        action  = 'store',
-                        default = 'Out A B C D',
-                        help    = 'plotColumns')
-
-    parser.add_argument('-TN', '--targetNode',
-                        dest    = 'targetNode', type = str, 
-                        action  = 'store',
-                        default = 'Out',
-                        help    = 'targetNode')
-
-    parser.add_argument('-NF', '--networkFile',
-                        dest    = 'networkFile', type = str, 
-                        action  = 'store',
-                        default =\
-                        '../network/ABCD_Test/ABCD_Network_E3_T0_tau-1_CMI.pkl',
-                        help    = 'networkFile (pkl)')
-
-    parser.add_argument('-ND', '--networkData',
-                        dest    = 'networkData', type = str, 
-                        action  = 'store',
-                        default = '../data/TestData_ABCD.csv',
-                        help    = 'networkData file')
-
-    parser.add_argument('-BF', '--baseFileStr',
-                        dest    = 'baseFileStr', type = str, 
-                        action  = 'store',
-                        default = 'ABCD_EX_tau-Y_TpZ',
-                        help    = 'base file string for .csv .png output')
-
-    parser.add_argument('-Tp', '--Tp',
-                        dest    = 'Tp', type = int, 
-                        action  = 'store',
-                        default = 1,
-                        help    = 'Tp')
-
-    parser.add_argument('-E', '--E', nargs = '+',
-                        dest    = 'E', type = int, 
-                        action  = 'store',
-                        default = [5, 6, 7, 8],
-                        help    = 'List of E.')
-
-    parser.add_argument('-t', '--tau', nargs = '+',
-                        dest    = 'tau', type = int, 
-                        action  = 'store',
-                        default = [-1, -2, -3],
-                        help    = 'List of tau.')
-
-    parser.add_argument('-DF', '--nodeFunction',
-                        dest    = 'nodeFunction', type = str,
-                        action  = 'store',
-                        default = 'Simplex',
-                        help    = 'nodeFunction')
-
-    parser.add_argument('-D', '--DEBUG',
-                        dest   = 'DEBUG', # type = bool, 
-                        action = 'store_true', default = False )
-
-    args = parser.parse_args()
-
-    return args
+    with open( configDir + '/' + configFile, 'w' ) as cf:
+        config.write( cf )
 
 #----------------------------------------------------------------------------
 # Provide for cmd line invocation and clean module loading

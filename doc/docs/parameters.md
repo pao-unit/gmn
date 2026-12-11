@@ -10,6 +10,12 @@ The run-time tuning parameters ( `backend`, `kernel`, `cores`, `chunks`, `kdWork
 
 `maxNodes` replaces the network with its first `maxNodes` nodes in the order they appear in the network graph, plus `targetNode` if it is not among them. Connections to dropped nodes are removed.
 
+Every parameter is one entry in `gmn/ParameterTable.py`: its section, config key, default, type, command line flag and help text. `Parameters`, the config file reader and the command line parser are all generated from that table, so it is the authority for parameter names and defaults ( this page's sample configuration is written by hand ). `-h` lists every command line option with its default, grouped by config file section. A command line flag overrides the config file, which overrides the default; a boolean parameter has `--x` and `--noX` flags.
+
+### Mode
+
+`mode` is `Generate`, `Forecast` or `GenerateFixedHorizon` ( written `genfixedhorizon` ). `genfixedhorizon` compares how well different network structures predict the target: at each origin in `pred` every node restarts from the observed data, free-runs `h` steps with network feedback, and the step `h` prediction is scored against the observed value ( RMSE and Pearson rho ). `lib` and `pred` are network level and must be disjoint, `pred` after `lib`. If both are empty they default to the first 80% and last 20% of the data rows; if only one is set it raises. Horizons are at least 2 ( horizon 1 is Forecast ). `apps/Run.py` uses horizon 2; `apps/CompareNetworks.py -i config.cfg -NW netA.pkl netB.pkl --horizons 2 3 5` compares several networks; Without a config file give `-tn`, `-nd` and the other parameter flags instead of `-i` ( not both; mode defaults to `genfixedhorizon` ). `-G --layout kamada_kawai` also plots each network's graph. `-v` prints a status line per stage ( build, run, render ) to stderr and is not passed to GMN; `-L N` ( default 12, 0 for no limit ) limits the networks in the prediction and graph plots. Simplex and SMap nodes only.
+
 ### Configuration File
 
 ```python
@@ -24,6 +30,8 @@ kernel           = True
 outPath          = ../output
 dataOutFile      =
 showPlot         = True
+round            = 6
+figureSize       = 8 8
 plotType         = state
 plotColumns      = Out A B C D
 plotFile         =

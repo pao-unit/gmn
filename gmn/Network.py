@@ -11,40 +11,6 @@ from .Auxiliary import ReadDataFrame
 
 #---------------------------------------------------------------
 #---------------------------------------------------------------
-def SubsetGraph( graph, maxNodes, targetNode ):
-    '''First maxNodes nodes of graph in insertion order, plus targetNode
-       ( one extra node ) when it was not among them. Edges to dropped
-       nodes disappear, so surviving nodes lose those inputs.
-
-       Arguments:
-           graph      : networkx.DiGraph.
-           maxNodes   : int >= 1. Nodes to keep.
-           targetNode : str. Always kept; ignored if empty or not in graph.
-
-       Returns:
-           graph itself if maxNodes >= node count, else a new DiGraph.
-    '''
-
-    if maxNodes < 1 :
-        raise ValueError( 'SubsetGraph(): maxNodes must be >= 1' )
-
-    nodes = list( graph.nodes )
-
-    if maxNodes >= len( nodes ) :
-        return graph
-
-    keep = nodes[ : maxNodes ]
-
-    # target is always kept : the maxNodes + 1 case
-    if targetNode in graph and targetNode not in keep :
-        keep.append( targetNode )
-
-    # subgraph() is a view sharing node attribute dicts, and Network later
-    # stores ['Node'] on each graph node : copy() protects the full graph
-    return graph.subgraph( keep ).copy()
-
-#---------------------------------------------------------------
-#---------------------------------------------------------------
 class Network:
     '''
     Network object instantiated from GMN.__init__. Stored in GMN.Network.
@@ -99,7 +65,7 @@ class Network:
                 print( 'NetworkMap : ----------------------' )
                 print( self.NetworkMap, flush = True )
 
-                if args.Plot :
+                if parameters.showPlot :
                     import matplotlib.pyplot as plt
                     from   networkx import draw, shell_layout
                     plt.figure()
@@ -111,8 +77,8 @@ class Network:
 
         # maxNodes : replace the Graph with its first maxNodes nodes
         if parameters.maxNodes is not None :
-            self.Graph = SubsetGraph( self.Graph, parameters.maxNodes,
-                                      parameters.targetNode )
+            self.Graph = Network.SubsetGraph( self.Graph, parameters.maxNodes,
+                                              parameters.targetNode )
 
             if args.verbose :
                 print( f'Network: maxNodes {parameters.maxNodes} : '
@@ -150,7 +116,8 @@ class Network:
 
             if args.DEBUG :
                 print( "Network.__init__() Loaded",
-                       parameters.networkData, " shape :", str(self.data.shape) )
+                       parameters.networkData, " shape :",
+                       str( self.data.shape ) )
                 print( self.data.iloc[ self.dataLib_i ].tail(2), flush = True )
 
         self.timeColumnName = self.data.columns[0] # PRESUME column 1 is time
@@ -176,3 +143,57 @@ class Network:
                 errMsg = "Network.__init__(): Node" + node.name +\
                          " has no data."
                 raise RuntimeError( errMsg )
+
+    #---------------------------------------------------------------
+    @staticmethod
+    def SubsetGraph( graph, maxNodes, targetNode ):
+        '''First maxNodes nodes of graph in insertion order, plus targetNode
+           ( one extra node ) when it was not among them. Edges to dropped
+           nodes disappear, so surviving nodes lose those inputs.
+
+           Arguments:
+               graph      : networkx.DiGraph.
+               maxNodes   : int >= 1. Nodes to keep.
+               targetNode : str. Always kept; ignored if empty or not in graph.
+
+           Returns:
+               graph itself if maxNodes >= node count, else a new DiGraph.
+        '''
+
+        if maxNodes < 1 :
+            raise ValueError( 'SubsetGraph(): maxNodes must be >= 1' )
+
+        nodes = list( graph.nodes )
+
+        if maxNodes >= len( nodes ) :
+            return graph
+
+        keep = nodes[ : maxNodes ]
+
+        # target is always kept : the maxNodes + 1 case
+        if targetNode in graph and targetNode not in keep :
+            keep.append( targetNode )
+
+        # Why not graph.subgraph( keep ).copy() : subgraph() stores keep as a
+        # set, and when the kept nodes are fewer than half the graph networkx
+        # iterates that set, whose order changes with the per-process string
+        # hash seed. Node order feeds TopologicalSorted and dataColumns, so
+        # maxNodes results varied from run to run.
+        # Fix : build the subset directly, touching only the kept nodes and
+        # their in-edges ( cost independent of the full graph size, which can
+        # be large ). Nodes are added in keep order. Edges are added grouped by
+        # target node, walking graph.pred in its own order, so every node's
+        # predecessor order ( its input column order ) is exactly as in graph.
+        # Successor order may differ ; it does not affect results ( see the
+        # INVARIANT in Network ). Attribute dicts are copied, so Node objects
+        # stored later never reach the full graph.
+        subset = graph.__class__()
+        subset.graph.update( graph.graph )
+        subset.add_nodes_from( ( n, dict( graph.nodes[ n ] ) ) for n in keep )
+
+        for v in keep :
+            for u, data in graph.pred[ v ].items() :
+                if u in subset :
+                    subset.add_edge( u, v, **data )
+
+        return subset

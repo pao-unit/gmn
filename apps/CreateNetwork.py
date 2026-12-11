@@ -12,8 +12,6 @@ from   networkx import shell_layout, spring_layout, spectral_layout
 from   networkx import node_link_data, topological_sort
 from   pandas   import DataFrame, read_csv, read_feather, read_pickle
 
-# Local modules
-from gmn.Auxiliary import ReadDataFrame
 
 #----------------------------------------------------------------------------
 def CreateNetwork( interactionMatrix = None, interactionMatrixFile = None,

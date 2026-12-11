@@ -1,23 +1,20 @@
 #! /usr/bin/env python3
 
 # Python distribution
-from os  import environ
 
 # Community
 import gmn
 
 # Local
-from gmn.CLI_Parser import ParseCmdLine
+from gmn.CLI_Parser   import ParseCmdLine
+from gmn.ConfigParser import ApplyArgs
 from gmn.Parameters import Parameters
-
-# Silence: Warning: Ignoring XDG_SESSION_TYPE=wayland on Gnome
-environ["XDG_SESSION_TYPE"] = "xcb"
 
 #----------------------------------------------------------------------------
 #----------------------------------------------------------------------------
 def main():
     '''Run GMN without a config file. Parameters set by command line args.
-       Node specific parameters cannot be set. 
+       Defaults are in ParameterTable.py, flags in -h.
     '''
 
     args = ParseCmdLine( noConfig = True )
@@ -25,46 +22,29 @@ def main():
     if args.verbose :
         print( args )
 
+    # Parameters defaults, then the command line flags ( gmn.GMN applies
+    # them again, harmlessly ) : the mode below must include a --mode flag
     P = Parameters()
-    P.mode            = args.mode
-    P.predictionStart = args.predictionStart
-    P.predictionLength= args.predictionLength
-    P.outPath         = args.outPath
-    P.dataOutFile     = args.dataOutFile
-    P.showPlot        = args.showPlot
-    P.plotType        = args.plotType
-    # Parameters.plotColumns is a whitespace delimited string, as read
-    # from a config file : Plot() calls plotColumns.split()
-    P.plotColumns     = ' '.join( args.plotColumns )
-    P.plotFile        = args.plotFile
-    P.networkName     = args.networkName
-    P.targetNode      = args.targetNode
-    P.networkFile     = args.networkFile
-    P.networkData     = args.networkData
-    P.function        = args.function
-    P.lib             = args.lib
-    P.pred            = args.pred
-    P.E               = args.E
-    P.Tp              = args.Tp
-    P.knn             = args.knn
-    P.tau             = args.tau
-    P.exclusionRadius = args.exclusionRadius
-    P.validLib        = args.validLib
-    P.factor          = args.factor
-    P.offset          = args.offset
+    ApplyArgs( args, P )
 
-    # Node specific data only with config file for node
-    P.nodeInfo        = ''
-    P.nodeData        = ''
-    P.columns         = ''
-    P.target          = ''
-    P.embedded        = False
-    P.generateSteps   = 0
+    # Exact mode match : anything else is an error
+    mode = P.mode.lower()
+    if mode not in ['generate', 'genfixedhorizon', 'forecast'] :
+        raise ValueError( 'RunNoConfig: mode must be generate, '
+                          'genfixedhorizon or forecast, not ' + P.mode )
 
+    # Instantiate and initialize GMN
     G = gmn.GMN( args, P )
-    if "generate" in P.mode.lower() :
+
+    if mode == 'generate' :
         G.Generate() # Run GMN forward in time
-    else :
+
+    elif mode == 'genfixedhorizon' :
+        _, scores = G.GenerateFixedHorizon()
+        print( scores.to_string( index = False ) )
+        G.PlotFixedHorizon()
+
+    elif mode == 'forecast' :
         G.Forecast() # lib & pred forecast : no generation
 
 #----------------------------------------------------------------------------

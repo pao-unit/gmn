@@ -20,8 +20,7 @@ def RunBackend( args, parameters, backend, chunks = None ):
     '''Instantiate a fresh GMN and return its generated DataOut.'''
 
     a         = deepcopy( args )
-    a.Plot    = False        # suppress plotting during comparison
-    a.StatePlot = False
+    a.showPlot  = False        # suppress plotting during comparison
 
     P         = deepcopy( parameters )
     P.backend = backend      # internal knobs live in Parameters

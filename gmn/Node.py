@@ -6,10 +6,9 @@ from pathlib import Path
 import numpy as np
 
 # Community modules
-from pyEDM import Simplex, SMap, Embed
+from pyEDM import Simplex, SMap
 
 try:
-    from math                 import dist
     from sklearn              import neighbors
     from sklearn.svm          import SVR
     from sklearn.linear_model import LinearRegression
@@ -53,7 +52,7 @@ class Node:
     '''
 
     # import Generate, Forecast as a Node class method
-    from .Generate import Generate
+    from .Generate import Generate, GenerateFixedHorizon
     from .Forecast import Forecast
 
     #----------------------------------------------------------------------
@@ -72,6 +71,9 @@ class Node:
         # Parameters.KdWorkers) so node loop and query never oversubscribe
         self.kdWorkers    = self.Network.Parameters.KdWorkers()
         self.KernelLib    = None  # float32 kernel library; set by KernelSetup
+        self.KernelReason = ''    # why KernelLib is None ( pyEDM path )
+        self.obsData      = None  # observed frame ( GenerateFixedHorizon )
+        self.obsRaw       = None  # observed input columns ( kernel path )
 
         if args.DEBUG :
             print( '-> Node.__init__() : ', nodeName, flush = True )
@@ -188,6 +190,11 @@ class Node:
             raise RuntimeError( "Node(): " + nodeName +\
                                 " Invalid node function: " + nodeFunction )
 
+        # Observed frame : Generate() appends to self.data, but
+        # GenerateFixedHorizon restarts from observed rows at every origin.
+        # concat() builds new frames, so this reference is never mutated.
+        self.obsData = self.data
+
         if args.DEBUG :
             print( 'columns:', self.Parameters.columns )
             print( 'target:',  self.Parameters.target  )
@@ -213,22 +220,31 @@ class Node:
         from .KernelData    import NodeLibrary
         from .SimplexKernel import KernelEligible
 
-        self.KernelLib = None                 # default : pyEDM fallback
+        self.KernelLib    = None              # default : pyEDM fallback
+        self.KernelReason = ''
 
         P = self.Parameters
 
+        # genfixedhorizon : lib & pred are set ( network level, one fixed
+        # library ) and are not a reason to defer. The library is lib.
+        fixed = self.Network.Parameters.mode.lower() == 'genfixedhorizon'
+
         # Only default-path Simplex is kernel-eligible.
         if self.FunctionType.value != FunctionType.Simplex.value :
+            self.KernelReason = 'function ' + self.FunctionType.name
             return
 
         # User-set lib / pred, exclusion, or validLib -> non-default -> defer.
-        if len( P.lib ) and not P.lib.isspace() :
-            return
-        if len( P.pred ) and not P.pred.isspace() :
-            return
+        if not fixed :
+            if len( P.lib ) and not P.lib.isspace() :
+                return
+            if len( P.pred ) and not P.pred.isspace() :
+                return
         if P.exclusionRadius and P.exclusionRadius > 0 :
+            self.KernelReason = 'exclusionRadius ' + str( P.exclusionRadius )
             return
         if P.validLib is not None and len( P.validLib ) > 0 :
+            self.KernelReason = 'validLib set'
             return
 
         # Assemble the node's raw input columns ( predecessors + self )
@@ -239,14 +255,31 @@ class Node:
         if isinstance( cols, str ) :
             cols = cols.split()
 
-        target = P.target
+        target  = P.target
+        libEnd  = self.libEnd_i
+        seed    = self.data
 
-        rawValues    = self.data[ cols ].to_numpy()
-        targetValues = self.data[ target ].to_numpy()
+        if fixed :
+            # The kernel library is built from lib rows only ( frozen ).
+            # It starts at row 1 ; a later lib start defers to pyEDM.
+            if P.knn :
+                self.KernelReason = 'knn override'
+                return
+
+            libStart, libEnd = [ int( x ) for x in P.lib.split() ]
+
+            if libStart != 1 :
+                self.KernelReason = f'lib start {libStart} > 1'
+                return
+
+            seed = self.data.iloc[ : libEnd ]
+
+        rawValues    = seed[ cols ].to_numpy()
+        targetValues = seed[ target ].to_numpy()
 
         lib = NodeLibrary( rawValues, targetValues,
                            E = P.E, tau = P.tau,
-                           libEnd_i = self.libEnd_i, Tp = P.Tp )
+                           libEnd_i = libEnd, Tp = P.Tp )
 
         # Final eligibility ( library large enough for knn ).
         if KernelEligible( lib, P.exclusionRadius, P.validLib, False ) :
@@ -259,3 +292,26 @@ class Node:
             dataCols = list( self.Network.dataColumns )
             self.KernelColPos = np.array(
                 [ dataCols.index( c ) for c in cols ], dtype = int )
+
+            # Observed inputs for the per-origin query reset
+            if fixed :
+                self.obsRaw = self.data[ cols ].to_numpy()
+        else :
+            self.KernelReason = 'library too small for knn'
+
+    #------------------------------------------------------------------
+    def SetOrigin( self, origin ):
+        '''Restart this node at a forecast origin ( GenerateFixedHorizon ).
+
+        origin is the 1-based row of the last observed value. The frame
+        returns to observed rows 1..origin ( pyEDM path ). On the kernel
+        path the frozen library is untouched ; only the rolling query
+        buffer returns to the observed rows ending at the origin.
+        '''
+
+        if self.KernelLib is not None :
+            span = self.KernelLib.span
+            self.KernelLib.ResetQuery(
+                self.obsRaw[ origin - span - 1 : origin ], origin - 1 )
+        else :
+            self.data = self.obsData.iloc[ : origin ].copy()

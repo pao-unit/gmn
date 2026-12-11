@@ -28,8 +28,7 @@ def RunOnce( args, parameters, backend, cores, chunks = None ):
     '''Run one Generate() and return ( DataOut, wallSeconds ).'''
 
     a           = deepcopy( args )
-    a.Plot      = False        # suppress plotting during timing
-    a.StatePlot = False
+    a.showPlot  = False        # suppress plotting during timing
     a.verbose   = False
     a.DEBUG     = False
 

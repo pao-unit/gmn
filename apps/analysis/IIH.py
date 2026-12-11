@@ -4,7 +4,7 @@
 from argparse import ArgumentParser
 
 # Community modules
-from pandas   import read_csv, read_feather, DataFrame
+from pandas   import read_csv, read_feather
 from numpy    import diff, histogram, insert, zeros, nonzero
 
 import matplotlib.pyplot as plt
